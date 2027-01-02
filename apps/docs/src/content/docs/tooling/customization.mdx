@@ -112,6 +112,81 @@ The callback receives the Markdown source and `render`, the built-in renderer. C
 The override is bundled with the application and generated components, so it applies to `likec4 start`, `likec4 build`, `likec4 gen react`, `likec4 gen webcomponent`, and exported images.
 The customization file is hot-reloaded: editing `markdownToHtml` re-renders Markdown in the browser.
 
+### Custom blocks (Mermaid)
+
+`markdownToHtml` can also render custom blocks, for example pass `mermaid` (or `mmd`) blocks to Mermaid:
+
+```tsx
+// likec4.customization.tsx
+import { createCustomization } from 'likec4/react'
+
+const mermaidBlock = /```(?:mermaid|mmd)\n([\s\S]*?)```/g
+
+export default createCustomization({
+  markdownToHtml: (markdown, { render }) => {
+    const parts: string[] = []
+    let last = 0
+    for (const match of markdown.matchAll(mermaidBlock)) {
+      parts.push(render(markdown.slice(last, match.index)))
+      parts.push(`<pre class="mermaid">${match[1]}</pre>`)
+      last = match.index + match[0].length
+    }
+    parts.push(render(markdown.slice(last)))
+    return parts.join('')
+  },
+})
+```
+
+For example this Mermaid YAML diagram block:
+
+````md
+```mermaid
+yaml
+service: web-app
+replicas: 3
+database:
+  host: db.internal
+  port: 5432
+  ssl: true
+routes:
+  - path: /api/health
+    method: GET
+  - path: /api/orders
+    method: POST
+```
+````
+
+is rendered as:
+
+```html
+<pre class="mermaid">yaml
+service: web-app
+replicas: 3
+database:
+  host: db.internal
+  port: 5432
+  ssl: true
+routes:
+  - path: /api/health
+    method: GET
+  - path: /api/orders
+    method: POST</pre>
+```
+
+Load Mermaid 13 or newer in your page and run it on `.mermaid` elements to draw the diagram.
+Mermaid uses its own theme. Detect the active scheme in the browser and pass it to `mermaid.initialize`:
+
+```ts
+const scheme = document.documentElement.getAttribute('data-mantine-color-scheme')
+const prefersDark = matchMedia('(prefers-color-scheme: dark)').matches
+const theme = scheme === 'dark' || (scheme !== 'light' && prefersDark) ? 'dark' : 'default'
+
+mermaid.initialize({ startOnLoad: false, theme })
+```
+
+Watch `prefers-color-scheme` and `data-mantine-color-scheme` and re-render the diagrams when the scheme changes.
+HTML returned for a custom block is used as is, without LikeC4's sanitizer, so escape any values you insert.
+
 ## Replace and wrap
 
 `customizeComponents` takes an object, or a function that receives the `wrap` helper:
