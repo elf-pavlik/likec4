@@ -5,16 +5,13 @@ import { describe, expect, it } from 'vitest'
 import { createCustomization } from '../customization/createCustomization'
 import { Markdown } from './Markdown'
 
+// Same as the example in `apps/docs/src/content/docs/tooling/customization.mdx`
 function renderMermaidDiagrams(markdown: string, render: (markdown: string) => string): string {
-  const parts: string[] = []
-  let last = 0
-  for (const match of markdown.matchAll(/```(?:mermaid|mmd)\n([\s\S]*?)```/g)) {
-    parts.push(render(markdown.slice(last, match.index)))
-    parts.push(`<pre class="mermaid">${match[1]}</pre>`)
-    last = match.index + match[0].length
-  }
-  parts.push(render(markdown.slice(last)))
-  return parts.join('')
+  const mermaidBlock = /<pre><code class="language-(?:mermaid|mmd)">([\s\S]*?)<\/code><\/pre>/g
+  return render(markdown).replace(mermaidBlock, (_, code: string) => {
+    const source = code.replace(/<\/?span[^>]*>/g, '')
+    return `<pre class="mermaid">${source}</pre>`
+  })
 }
 
 describe('Markdown customization', () => {
@@ -86,7 +83,44 @@ describe('Markdown customization', () => {
     expect(html).toContain('  host: db.internal\n  port: 5432\n  ssl: true')
     expect(html).toContain('  - path: /api/health\n    method: GET')
     expect(html).toContain('  - path: /api/orders\n    method: POST')
-    expect(html).toContain('</pre><p>Rendered with <strong>Mermaid</strong>.</p>')
+    expect(html).toContain('</pre>\n<p>Rendered with <strong>Mermaid</strong>.</p>')
+  })
+
+  it.for([
+    {
+      name: 'accepts CRLF line endings',
+      md: '```mermaid\r\ngraph TD\r\n```',
+      expected: '<pre class="mermaid">graph TD\n</pre>',
+    },
+    {
+      name: 'escapes the source',
+      md: '```mermaid\n</pre><img src=x onerror=alert(1)>\n```',
+      expected: '<pre class="mermaid">&#x3C;/pre>&#x3C;img src=x onerror=alert(1)>\n</pre>',
+    },
+    {
+      name: 'keeps reference definitions after the block',
+      md: '[Docs][docs]\n\n```mermaid\ngraph TD\n```\n\n[docs]: https://example.com',
+      expected: '<a href="https://example.com">Docs</a>',
+    },
+    {
+      name: 'leaves a Mermaid example inside another code block',
+      md: '````md\n```mermaid\ngraph TD\n```\n````',
+      expected: '<code class="language-md">',
+      unexpected: 'class="mermaid"',
+    },
+  ])('Mermaid block: $name', ({ md, expected, unexpected }, { expect }) => {
+    const Customization = createCustomization({
+      markdownToHtml: (markdown, { render }) => renderMermaidDiagrams(markdown, render),
+    })
+    const html = renderToStaticMarkup(
+      <Customization>
+        <Markdown value={RichText.from({ md })} />
+      </Customization>,
+    )
+    expect(html).toContain(expected)
+    if (unexpected) {
+      expect(html).not.toContain(unexpected)
+    }
   })
 
   it('does not reuse the cached html when markdownToHtml changes', () => {

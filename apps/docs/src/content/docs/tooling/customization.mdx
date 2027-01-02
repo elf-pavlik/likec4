@@ -120,20 +120,15 @@ The customization file is hot-reloaded: editing `markdownToHtml` re-renders Mark
 // likec4.customization.tsx
 import { createCustomization } from 'likec4/react'
 
-const mermaidBlock = /```(?:mermaid|mmd)\n([\s\S]*?)```/g
+const mermaidBlock = /<pre><code class="language-(?:mermaid|mmd)">([\s\S]*?)<\/code><\/pre>/g
 
 export default createCustomization({
-  markdownToHtml: (markdown, { render }) => {
-    const parts: string[] = []
-    let last = 0
-    for (const match of markdown.matchAll(mermaidBlock)) {
-      parts.push(render(markdown.slice(last, match.index)))
-      parts.push(`<pre class="mermaid">${match[1]}</pre>`)
-      last = match.index + match[0].length
-    }
-    parts.push(render(markdown.slice(last)))
-    return parts.join('')
-  },
+  markdownToHtml: (markdown, { render }) =>
+    render(markdown).replace(mermaidBlock, (_, code: string) => {
+      // The built-in highlighter wraps each line of code in a <span>
+      const source = code.replace(/<\/?span[^>]*>/g, '')
+      return `<pre class="mermaid">${source}</pre>`
+    }),
 })
 ```
 
@@ -170,7 +165,8 @@ routes:
   - path: /api/health
     method: GET
   - path: /api/orders
-    method: POST</pre>
+    method: POST
+</pre>
 ```
 
 Load Mermaid 13 or newer in your page and run it on `.mermaid` elements to draw the diagram.
@@ -185,7 +181,8 @@ mermaid.initialize({ startOnLoad: false, theme })
 ```
 
 Watch `prefers-color-scheme` and `data-mantine-color-scheme` and re-render the diagrams when the scheme changes.
-HTML returned for a custom block is used as is, without LikeC4's sanitizer, so escape any values you insert.
+The example replaces blocks in the output of `render`, where the code is already escaped and the HTML is sanitized.
+If you build HTML from the Markdown source yourself, escape the values you insert: the returned HTML is used as is, without LikeC4's sanitizer.
 
 ## Replace and wrap
 
