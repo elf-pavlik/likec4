@@ -77,7 +77,12 @@ export const MarkdownWithRefs = memo<MarkdownWithRefsProps>(({ value, refActions
   }
   return <GuardedMarkdown {...props} refActions={refActions} value={value} />
 }, ({ value: prevValue, ...prev }, { value: nextValue, ...next }) => {
-  return prevValue.equals(nextValue) && shallowEqual(prev, next)
+  // `equals` of a text with refs compares the built-in HTML, but `markdownToHtml` from the customization
+  // gets the source and the resolver, and may render what the built-in renderer leaves out
+  return prevValue.equals(nextValue)
+    && prevValue.md === nextValue.md
+    && prevValue.resolveRef === nextValue.resolveRef
+    && shallowEqual(prev, next)
 })
 MarkdownWithRefs.displayName = 'MarkdownWithRefs'
 

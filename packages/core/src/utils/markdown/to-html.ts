@@ -1,6 +1,6 @@
 import type { Element } from 'hast'
 import type { State } from 'mdast-util-to-hast'
-import type { Pluggable, PluggableList } from 'unified'
+import type { Pluggable } from 'unified'
 import type { MarkdownRefTitleResolver } from './types'
 import defu from 'defu'
 import rehypePrism from 'rehype-prism-plus/common'
@@ -55,11 +55,13 @@ const likec4RefAttributes: NonNullable<SanitizeSchema['attributes']>[string] = [
 export type MarkdownHighlightPlugin = (...args: any[]) => unknown
 
 /**
- * Rehype plugin(s) that highlight fenced code blocks.
- * Accepts a plugin, a `[plugin, options]` tuple, or a list of plugins and tuples.
+ * Rehype plugin that highlights fenced code blocks.
+ * Accepts what `unified` calls a pluggable: a plugin, a `[plugin, options]` tuple,
+ * or a preset (`{ plugins: [...] }`) for several plugins.
  */
 export type MarkdownHighlight =
   | MarkdownHighlightPlugin
+  // Not a tuple type: `const highlight = [plugin, options]` is inferred as an array
   | readonly unknown[]
   | {
     readonly plugins?: readonly unknown[]
@@ -71,42 +73,12 @@ export type MarkdownHighlight =
  */
 export type MarkdownRenderOptions = {
   /**
-   * Rehype plugin(s) that highlight fenced code blocks, replacing the default Prism highlighting.
-   * Uses the same shape as `unified.use`: a plugin, a `[plugin, options]` tuple, or a list of plugins and tuples.
+   * Highlights fenced code blocks, replacing the default Prism highlighting:
+   * a rehype plugin, a `[plugin, options]` tuple, or a preset (`{ plugins: [...] }`) for several plugins.
+   * An array is always a tuple, never a list of plugins.
    * The highlighted HTML is still sanitized afterwards.
    */
   highlight?: MarkdownHighlight | undefined
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object'
-}
-
-function isPreset(value: unknown): value is { plugins?: readonly unknown[]; settings?: Record<string, unknown> } {
-  return isObject(value) && !Array.isArray(value) && ('plugins' in value || 'settings' in value)
-}
-
-/**
- * Tells a `[plugin, options]` tuple from a list of plugins.
- * Tuple options are not plugins, presets or tuples, for example `{ ignoreMissing: true }`.
- */
-function isPluginTuple(value: readonly unknown[]): boolean {
-  return typeof value[0] === 'function' &&
-    value.length > 1 &&
-    !value.slice(1).every(item => typeof item === 'function' || Array.isArray(item) || isPreset(item))
-}
-
-function highlightPlugins(highlight: MarkdownHighlight): PluggableList {
-  switch (true) {
-    case typeof highlight === 'function':
-      return [highlight as Pluggable]
-    case Array.isArray(highlight) && isPluginTuple(highlight):
-      return [highlight as Pluggable]
-    case Array.isArray(highlight):
-      return highlight.map(plugin => plugin as Pluggable)
-    default:
-      return [highlight as Pluggable]
-  }
 }
 
 function parser(resolve?: MarkdownRefTitleResolver, highlight?: MarkdownHighlight) {
@@ -127,10 +99,7 @@ function parser(resolve?: MarkdownRefTitleResolver, highlight?: MarkdownHighligh
   if (highlight === undefined) {
     processor.use(rehypePrism, { ignoreMissing: true })
   } else {
-    const plugins = highlightPlugins(highlight)
-    if (plugins.length > 0) {
-      processor.use(plugins)
-    }
+    processor.use([highlight as Pluggable])
   }
   return processor
     .use(

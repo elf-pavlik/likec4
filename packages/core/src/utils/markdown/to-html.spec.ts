@@ -3,7 +3,7 @@ import http from 'refractor/http'
 import json from 'refractor/json'
 import sparql from 'refractor/sparql'
 import rehypePrismGenerator from 'rehype-prism-plus/generator'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { markdownToHtml } from './to-html'
 
 /** Strip HTML tags; loop until stable (CodeQL: js/incomplete-multi-character-sanitization). */
@@ -158,7 +158,9 @@ describe('markdownToHtml', () => {
   it('should use custom syntax highlight from MarkdownRenderOptions', () => {
     const syntaxes = [http, sparql]
     syntaxes.forEach(syntax => refractor.register(syntax))
-    const highlight = [rehypePrismGenerator(refractor), { ignoreMissing: true }]
+    // `refractor` is shared with the default highlighter, so the output alone does not prove that ours was used
+    const plugin = vi.fn(rehypePrismGenerator(refractor))
+    const highlight = [plugin, { ignoreMissing: true }]
 
     const httpHtml = markdownToHtml('```http\nGET /users HTTP/1.1\nHost: example.com\n```', undefined, { highlight })
     expect(httpHtml).toContain('<pre class="language-http"><code class="language-http">')
@@ -174,18 +176,39 @@ describe('markdownToHtml', () => {
     expect(sparqlHtml).toContain('<span class="token keyword">SELECT</span>')
     expect(sparqlHtml).toContain('<span class="token variable">?s</span>')
     expect(sparqlHtml).toContain('<span class="token keyword">WHERE</span>')
+    expect(plugin).toHaveBeenCalledTimes(2)
   })
 
   it('should allow syntaxes already included by default among custom syntaxes', () => {
     // json is registered by default with refractor
     const syntaxes = [http, json, sparql]
     syntaxes.forEach(syntax => refractor.register(syntax))
-    const highlight = [rehypePrismGenerator(refractor), { ignoreMissing: true }]
+    const plugin = vi.fn(rehypePrismGenerator(refractor))
+    const highlight = [plugin, { ignoreMissing: true }]
 
     const jsonHtml = markdownToHtml('```json\n{"key": "value"}\n```', undefined, { highlight })
     expect(jsonHtml).toContain('<pre class="language-json"><code class="language-json">')
     expect(jsonHtml).toContain('<span class="token property">"key"</span>')
     expect(jsonHtml).toContain('<span class="token string">"value"</span>')
+    expect(plugin).toHaveBeenCalledOnce()
+  })
+
+  it.for([
+    { options: { ignoreMissing: true } },
+    { options: ['ok'] },
+    { options: { settings: { tag: 'ok' } } },
+  ])('should pass $options to the highlight plugin', ({ options }, { expect }) => {
+    const plugin = vi.fn()
+    markdownToHtml('text', undefined, { highlight: [plugin, options] })
+    expect(plugin).toHaveBeenCalledExactlyOnceWith(options)
+  })
+
+  it('should accept several highlight plugins as a preset', ({ expect }) => {
+    const first = vi.fn()
+    const second = vi.fn()
+    markdownToHtml('text', undefined, { highlight: { plugins: [first, [second, { a: 1 }]] } })
+    expect(first).toHaveBeenCalledOnce()
+    expect(second).toHaveBeenCalledExactlyOnceWith({ a: 1 })
   })
 
   it('should convert inline code to HTML code tags', () => {

@@ -108,7 +108,7 @@ export default createCustomization({
 
 Install the packages you import next to the file (`npm install refractor rehype-prism-plus`).
 Register any number of syntax modules with `refractor.register`.
-The callback receives the Markdown source and `render`, the built-in renderer. Call `render(markdown)` to keep LikeC4's parser, links to elements and views, and sanitization, or pass `{ highlight }` to replace the built-in Prism syntax highlighting. `highlight` accepts a rehype plugin, a `[plugin, options]` tuple, or a list of them. Return an HTML string directly to render Markdown with your own HTML instead; it is used as is, without the built-in sanitizer.
+The callback receives the Markdown source and `render`, the built-in renderer. Call `render(markdown)` to keep LikeC4's parser, links to elements and views, and sanitization, or pass `{ highlight }` to replace the built-in Prism syntax highlighting. `highlight` accepts a rehype plugin, a `[plugin, options]` tuple, or `{ plugins: [...] }` for several plugins. Return an HTML string directly to render Markdown with your own HTML instead; it is used as is, without the built-in sanitizer.
 The override is bundled with the application and generated components, so it applies to `likec4 start`, `likec4 build`, `likec4 gen react`, `likec4 gen webcomponent`, and exported images.
 The customization file is hot-reloaded: editing `markdownToHtml` re-renders Markdown in the browser.
 
